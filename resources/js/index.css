@@ -1,0 +1,158 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 20% 97%;
+    --foreground: 220 25% 10%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 25% 10%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 25% 10%;
+
+    --primary: 261 83% 58%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 220 14% 93%;
+    --secondary-foreground: 220 25% 10%;
+
+    --muted: 220 14% 93%;
+    --muted-foreground: 220 10% 46%;
+
+    --accent: 160 84% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 261 83% 58%;
+
+    --radius: 12px;
+
+    --sidebar-background: 220 25% 11%;
+    --sidebar-foreground: 220 10% 92%;
+    --sidebar-primary: 261 83% 62%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 20% 18%;
+    --sidebar-accent-foreground: 220 10% 92%;
+    --sidebar-border: 220 15% 20%;
+    --sidebar-ring: 261 83% 62%;
+
+    --host-accent: 160 84% 39%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
+    --success: 152 69% 45%;
+    --success-foreground: 0 0% 100%;
+
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+
+    --shadow-sm: 0 1px 2px 0 hsl(220 25% 10% / 0.04);
+    --shadow-md: 0 4px 12px -2px hsl(220 25% 10% / 0.08);
+    --shadow-lg: 0 12px 32px -4px hsl(220 25% 10% / 0.12);
+    --shadow-glow: 0 0 24px -4px hsl(261 83% 58% / 0.25);
+  }
+
+  .dark {
+    --background: 220 20% 7%;
+    --foreground: 220 10% 92%;
+    --card: 220 20% 11%;
+    --card-foreground: 220 10% 92%;
+    --popover: 220 20% 11%;
+    --popover-foreground: 220 10% 92%;
+    --primary: 261 83% 62%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 15% 16%;
+    --secondary-foreground: 220 10% 92%;
+    --muted: 220 15% 16%;
+    --muted-foreground: 220 10% 50%;
+    --accent: 160 84% 39%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 15% 20%;
+    --input: 220 15% 20%;
+    --ring: 261 83% 62%;
+    --sidebar-background: 220 25% 6%;
+    --sidebar-foreground: 220 10% 92%;
+    --sidebar-primary: 261 83% 62%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 20% 12%;
+    --sidebar-accent-foreground: 220 10% 92%;
+    --sidebar-border: 220 15% 16%;
+    --sidebar-ring: 261 83% 62%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body);
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+@layer components {
+  .metric-block {
+    @apply bg-card p-6 flex flex-col justify-between rounded-xl border border-border;
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+  .metric-block:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
+  .metric-value {
+    font-family: var(--font-display);
+    @apply text-4xl font-bold text-foreground leading-none tracking-tight;
+  }
+  .metric-label {
+    @apply text-[11px] font-semibold uppercase tracking-widest text-muted-foreground;
+  }
+  .data-table {
+    @apply w-full bg-card;
+  }
+  .data-table th {
+    font-family: var(--font-display);
+    @apply text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3.5 text-left border-b border-border bg-muted/30;
+  }
+  .data-table td {
+    @apply px-5 py-3.5 border-b border-border text-sm;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-muted/40;
+  }
+  .airlock-modal {
+    @apply fixed inset-0 z-50 flex items-center justify-center;
+    animation: airlock-slide 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes airlock-slide {
+    from { transform: translateY(-20px) scale(0.98); opacity: 0; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .bar-gauge {
+    @apply h-2 bg-muted rounded-full overflow-hidden;
+  }
+  .bar-gauge-fill {
+    @apply h-full rounded-full transition-all duration-700 ease-out;
+  }
+  .glass-card {
+    @apply bg-card/80 backdrop-blur-xl border border-border rounded-xl;
+    box-shadow: var(--shadow-md);
+  }
+  .status-badge {
+    @apply text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full;
+  }
+}

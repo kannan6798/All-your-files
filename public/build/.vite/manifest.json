@@ -1,0 +1,16 @@
+{
+  "resources/js/index.css": {
+    "file": "assets/index-mEer7vfH.css",
+    "src": "resources/js/index.css",
+    "isEntry": true
+  },
+  "resources/js/main.tsx": {
+    "file": "assets/main-Df0L9NsR.js",
+    "name": "main",
+    "src": "resources/js/main.tsx",
+    "isEntry": true,
+    "css": [
+      "assets/index-mEer7vfH.css"
+    ]
+  }
+}
