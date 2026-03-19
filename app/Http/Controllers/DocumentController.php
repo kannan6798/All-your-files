@@ -84,13 +84,12 @@ class DocumentController extends Controller
 
     public function download(Document $document)
 {
-    // Check if file exists
-    if (!Storage::disk('public')->exists($document->file)) {
+    $filePath = storage_path('app/public/' . $document->file);
+
+    if (!file_exists($filePath)) {
         return response()->json(['message' => 'File not found'], 404);
     }
 
-    // Return file as download
-    return Storage::disk('public')->download($document->file, $document->name . '.' . $document->type);
+    return response()->download($filePath, $document->name . '.' . $document->type);
 }
-
 }

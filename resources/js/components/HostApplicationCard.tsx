@@ -1,4 +1,4 @@
-import { Building2, Users, Lock } from 'lucide-react';
+import { Building2, Users, Lock, HardDrive } from 'lucide-react';
 import type { HostApplication } from '@/store/appStore';
 
 interface Props {
@@ -43,18 +43,36 @@ const HostApplicationCard = ({ host, isExpanded, onToggle }: Props) => {
     >
       {/* Header Row */}
       <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 bg-muted rounded-xl flex items-center justify-center text-muted-foreground">
+         <div className="flex items-center gap-4 min-w-0">
+          <div className="w-10 h-10 bg-muted rounded-xl flex items-center justify-center text-muted-foreground shrink-0">
             <Building2 className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="font-display font-bold text-sm">{host.name}</p>
             <p className="text-xs text-muted-foreground">
               ID: {host.appId} · Last active: {host.lastActive}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+       {/* Storage indicator */}
+        <div className="hidden sm:flex items-center gap-2.5 mx-6 shrink-0">
+          <HardDrive className="w-3.5 h-3.5 text-muted-foreground" />
+          <div className="w-28">
+            <div className="flex items-center justify-between mb-0.5">
+              <span className="text-[10px] text-muted-foreground">{host.storageUsed} / {host.storageLimit} GB</span>
+            </div>
+            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  storagePercent > 80 ? 'bg-destructive' : storagePercent > 50 ? 'bg-warning' : 'bg-primary'
+                }`}
+                style={{ width: `${Math.min(storagePercent, 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
           <PlanBadge plan={host.plan} />
           <StatusBadge status={host.status} />
         </div>

@@ -7,6 +7,9 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\BusinessTypeMappingController;
+use App\Http\Controllers\TeamMemberController;
+use App\Http\Controllers\ProcedureController;
+use App\Http\Controllers\SubProcedureController;
 
 
 /*
@@ -57,3 +60,19 @@ Route::post('/business-types', [BusinessTypeMappingController::class, 'store']);
 Route::put('/business-types/{id}', [BusinessTypeMappingController::class, 'update']);
 Route::delete('/business-types/{id}', [BusinessTypeMappingController::class, 'destroy']);
 
+Route::get('/team-members', [TeamMemberController::class, 'index']);
+Route::post('/team-members', [TeamMemberController::class, 'store']);
+Route::delete('/team-members/{id}', [TeamMemberController::class, 'destroy']);
+Route::get('/team-leader', [TeamMemberController::class, 'getTeamLeader']);
+
+Route::get('/procedures', [ProcedureController::class, 'index']);
+Route::post('/procedures', [ProcedureController::class, 'store']);
+Route::put('/procedures/{id}', [ProcedureController::class, 'update']);
+Route::put('/procedures/{id}/sign-off', [ProcedureController::class, 'signOff']);
+Route::put('/procedures/{id}/lock', [ProcedureController::class, 'lock']);
+
+Route::get('/sub-procedures', [SubProcedureController::class, 'index']);
+Route::post('/sub-procedures', [SubProcedureController::class, 'store']);
+Route::put('/sub-procedures/{id}', [SubProcedureController::class, 'update']);
+Route::put('/sub-procedures/{id}/sign', [SubProcedureController::class, 'sign']);
+Route::put('/sub-procedures/{id}/files', [SubProcedureController::class, 'addFile']);
