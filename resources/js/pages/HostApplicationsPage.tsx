@@ -6,6 +6,9 @@ import HostApplicationCard from '@/components/HostApplicationCard';
 import CreateHostModal from '@/components/CreateHostModal';
 import CredentialsModal from '@/components/CredentialsModal';
 import type { HostApplication } from '@/store/appStore';
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { toast } from 'sonner';
 
 
 const HostApplicationsPage = () => {
@@ -20,23 +23,36 @@ const HostApplicationsPage = () => {
 
   const { setHostApplications } = useAppStore();
 
+   const [user, setUser] = useState< | null>(null);
+  const navigate = useNavigate();
+
   
 
 useEffect(() => {
   const fetchHosts = async () => {
     try {
-      const res = await fetch('/api/hosts');
-      if (!res.ok) throw new Error('Failed to fetch hosts');
+      const token = localStorage.getItem('token');
+      if (!token) throw new Error('No auth token found. Please log in.');
 
-      const data = await res.json();
+      const response = await axios.get('/api/hosts', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+      });
 
-      const formattedHosts: HostApplication[] = data.map((host: any) => ({
+      console.log('Raw API response:', response.data);
+
+      // Correctly get the array from the 'data' key
+      const hostsArray = Array.isArray(response.data.data) ? response.data.data : [];
+
+      const formattedHosts: HostApplication[] = hostsArray.map((host: any) => ({
         id: String(host.id),
         name: host.name,
         appId: host.application_id,
         adminEmail: host.admin_email,
         plan: host.plan,
-        status: host.status || 'Pending',
+        status: host.status || 'Active',
         totalUsers: host.total_users || 0,
         storageUsed: host.storage_used || 0,
         storageLimit:
@@ -49,27 +65,47 @@ useEffect(() => {
         createdAt: host.created_at?.split('T')[0] || '',
       }));
 
+      console.log('Formatted hosts:', formattedHosts);
+
       setHostApplications(formattedHosts);
-    } catch (err) {
-      console.error(err);
-      alert('Failed to load host applications');
+    } catch (err: any) {
+      console.error('Failed to fetch hosts:', err.response?.data || err.message);
+      alert('Failed to load host applications: ' + (err.message || 'Unknown error'));
     }
   };
 
   fetchHosts();
 }, [setHostApplications]);
 
- const handleCreate = async (newHost: { name: string; adminEmail: string; plan: HostApplication['plan'] }) => {
-  const appId = `FA-${new Date().getFullYear()}-${String(hostApplications.length + 1).padStart(3, '0')}`;
+
+
+const handleCreate = async (newHost: { name: string; adminEmail: string; plan: HostApplication['plan'] }) => {
+  const uniqueNumber = String(Date.now()).slice(-5);
+  const appId = `FA-${new Date().getFullYear()}-${uniqueNumber}`;
   const apiKey = `sk_live_${Math.random().toString(36).substring(2, 15)}${Math.random().toString(36).substring(2, 15)}`;
 
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  // ✅ Email validation
+  if (!newHost.adminEmail || !emailRegex.test(newHost.adminEmail)) {
+    toast.error('Please enter a valid email address');
+    return;
+  }
+
   try {
-    // Send to backend
+    const token = localStorage.getItem('token');
+
+    if (!token) {
+      toast.error('You are not logged in. Please login first.');
+      return;
+    }
+
     const response = await fetch('/api/hosts', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
+        'Authorization': `Bearer ${token}`,
       },
       body: JSON.stringify({
         name: newHost.name,
@@ -82,19 +118,18 @@ useEffect(() => {
 
     if (!response.ok) {
       const error = await response.json();
-      alert('Error storing host: ' + (error.message || 'Unknown error'));
+      toast.error(error.message || 'Error storing host');
       return;
     }
 
     const savedHost = await response.json();
 
-    // Update local store exactly like before
     const app: HostApplication = {
-      id: String(savedHost.id || Date.now()), // use backend ID if available
+      id: String(savedHost.id || Date.now()),
       name: savedHost.name,
       appId: savedHost.application_id,
       plan: savedHost.plan,
-      status: savedHost.status || 'Pending',
+      status: savedHost.status || 'Active',
       adminEmail: savedHost.admin_email,
       totalUsers: 0,
       storageUsed: 0,
@@ -105,16 +140,39 @@ useEffect(() => {
 
     addHostApplication(app);
 
-    // Show generated credentials
+    // ✅ Success toast
+    toast.success('Host created successfully!');
+
     setGeneratedCreds({ appId: savedHost.application_id, apiKey: savedHost.api_key });
     setShowModal(false);
     setShowCredentials(true);
-    
+
   } catch (err) {
     console.error(err);
-    alert('Failed to store host. Check console.');
+    toast.error('Failed to store host. Check console.');
   }
 };
+
+  useEffect(() => {
+  const checkSession = async () => {
+    try {
+      const response = await axios.get("/api/check-session", {
+        withCredentials: true,
+      });
+
+      if (response.data.logged_in) {
+        // ✅ store user in state or context
+        setUser(response.data.user);
+        navigate("/super-admin"); // or host dashboard based on role
+      }
+    } catch (error) {
+      console.error("Session check failed:", error);
+    }
+  };
+
+  checkSession();
+}, [navigate]);
+
 
   return (
     <SuperAdminLayout>

@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { getRequiredDocuments } from '@/components/CategoryDocumentMap';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useNavigate } from "react-router-dom";
+
 
 interface UserDocument {
   id: string;
@@ -140,6 +142,9 @@ const HostUsersPage = () => {
   const [mappings, setMappings] = useState<BusinessTypeMapping[]>(initialMappings);
 
     const [loading, setLoading] = useState(true);
+     const navigate = useNavigate();
+
+  const [user, setUser] = useState<any | null>(null);
 
     
   const [form, setForm] = useState({
@@ -184,17 +189,44 @@ const handleBusinessTypeChange = (businessType: string, isEdit = false) => {
 };
 
 
-  const fetchMappings = async () => {
+const fetchMappings = async () => {
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
   try {
-    const res = await axios.get('/api/business-types');
-    console.log('API response:', res);      // Logs the full response object
-    console.log('Data received:', res.data); // Logs only the data
-    setMappings(res.data);
-  } catch (err) {
-    console.error('Error fetching mappings:', err); // Logs error details
-    toast.error('Failed to load mappings');
+    const res = await axios.get("/api/business-types", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    console.log("API response:", res);
+    console.log("Data received:", res.data);
+
+    // ✅ Handle Laravel format
+    const mappingsArray = Array.isArray(res.data?.data)
+      ? res.data.data
+      : Array.isArray(res.data)
+      ? res.data
+      : [];
+
+    setMappings(mappingsArray);
+  } catch (err: any) {
+    console.error("Error fetching mappings:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || "Failed to load mappings");
+    }
   }
 };
+
 
 useEffect(() => {
   fetchCategories();
@@ -206,157 +238,263 @@ useEffect(() => {
 ).filter(Boolean);
 
 
+useEffect(() => {
+      const checkSession = async () => {
+        try {
+          const response = await axios.get("/api/host-check-session", { withCredentials: true });
+          if (response.data.logged_in) {
+            setUser(response.data.user);
+            navigate("/host-admin");
+          }
+        } catch (error) {
+          console.error("Session check failed:", error);
+        }
+      };
+  
+      checkSession();
+    }, [navigate]);
+
+
   // ✅ Corrected handleCreate
 const handleCreate = async () => {
-  // 1️⃣ Basic validation
+  // 1️⃣ Validation
   if (!form.name || !form.email || !form.phone || !form.firmName || !form.businessType) {
-    toast.error('Please fill all required fields');
+    toast.error("Please fill all required fields");
     return;
   }
 
   const phonePattern = /^\d{10}$/;
   if (!phonePattern.test(form.phone)) {
-    toast.error('Phone number must be exactly 10 digits');
+    toast.error("Phone number must be exactly 10 digits");
     return;
   }
 
-  // 2️⃣ Check unique email locally
-  const emailExists = users.some(u => u.email === form.email);
+  // 2️⃣ Check duplicate email locally
+  const emailExists = users.some((u) => u.email === form.email);
   if (emailExists) {
-    toast.error('Email already exists');
+    toast.error("Email already exists");
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
     return;
   }
 
   try {
-    // 3️⃣ Generate credentials
-    const credentials = {
-      userId: generateId(),
-      password: generatePassword(),
-    };
-
-    // 4️⃣ Prepare payload for API
+    // 3️⃣ API payload
     const payload = {
       name: form.name,
       email: form.email,
       phone: form.phone,
       firm_name: form.firmName,
-      business_type: Number(form.businessType), // send ID
-      business_details: form.businessDetails || '',
-      additional_info: form.additionalInfo || '',
-
-      // optional: include credentials if backend wants them
-      user_id: credentials.userId,
-      password: credentials.password,
+      business_type: Number(form.businessType),
+      business_details: form.businessDetails || "",
+      additional_info: form.additionalInfo || "",
     };
 
-    // 5️⃣ Send to backend
-    const response = await axios.post('/api/users', payload);
-    const user = response.data.data.user;
+    // 4️⃣ API call to backend
+    const response = await axios.post("/api/users", payload, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
 
-    // 6️⃣ Update local state
-    setUsers(prev => [{ ...user, userId: credentials.userId }, ...prev]);
-    setNewCredentials(credentials);
+    const data = response.data?.data;
+    if (!data) {
+      throw new Error("Invalid API response");
+    }
+
+    // 5️⃣ Extract backend-generated User ID & Password
+    const userIdFromBackend = data.user.user_id;
+    const passwordFromBackend = data.credentials.password;
+
+    // 6️⃣ Format user object for frontend
+    const formattedUser = {
+      id: data.user.id?.toString() || "",
+      userId: userIdFromBackend,
+      name: data.user.name || "",
+      email: data.user.email || "",
+      phone: data.user.phone || "",
+      firmName: data.user.firm_name || "",
+      businessType: data.user.business_type || "",
+      businessDetails: data.user.business_details || "",
+      additionalInfo: data.user.additional_info || "",
+      categories: data.user.categories || [],
+      sub_categories: data.user.sub_categories || [],
+      documents: [],
+      status: data.user.status || "",
+      createdAt: data.user.created_at || "",
+    };
+
+    // 7️⃣ Update frontend state
+    setUsers((prev) => [formattedUser, ...prev]);
+    setNewCredentials({
+      userId: userIdFromBackend,
+      password: passwordFromBackend,
+    });
+
+    // 8️⃣ Open credentials dialog
     setCreateOpen(false);
     setCredentialsOpen(true);
     resetForm();
 
-    toast.success('User created successfully');
+    toast.success("User created successfully");
   } catch (err: any) {
-    console.error('Create User Error:', err);
-    toast.error(err.response?.data?.message || 'Failed to create user');
+    console.error("Create User Error:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || "Failed to create user");
+    }
   }
 };
 
-  const fetchUsers = async () => {
+ const fetchUsers = async () => {
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    toast.error("No auth token found. Please log in.");
+    return;
+  }
+
   try {
     setLoading(true);
-    const res = await axios.get('/api/users');
 
-    console.log('Raw API response:', res.data); // check what the API actually returns
+    const res = await axios.get("/api/users", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
 
-    const usersArray: any[] = Array.isArray(res.data)
-      ? res.data
-      : Array.isArray(res.data.users)
+    console.log("Raw API response:", res.data);
+
+    // ✅ Handle Laravel response: { success: true, data: [...] }
+    const usersArray: any[] = Array.isArray(res.data?.data)
+      ? res.data.data
+      : Array.isArray(res.data?.users)
       ? res.data.users
+      : Array.isArray(res.data)
+      ? res.data
       : [];
 
-    console.log('Mapped users array:', usersArray); // check if we have users
+    console.log("Mapped users array:", usersArray);
 
     const formatted: ManagedUser[] = usersArray.map((u: any) => ({
-      id: u.id?.toString() || '',
-      userId: u.user_id?.toString() || '',
-      name: u.name || '',
-      email: u.email || '',
-      phone: u.phone || '',
-      firmName: u.firm_name || '',
-      businessType: u.business_type || '',
-      businessDetails: u.business_details || '',
-     categories: Array.isArray(u.categories)
-  ? u.categories
-      .map((c: any) => (typeof c === 'string' ? c : (c?.name ?? '')))
-      .filter(Boolean)
-  : [],
+      id: u.id?.toString() || "",
+      userId: u.user_id?.toString() || "",
+      name: u.name || "",
+      email: u.email || "",
+      phone: u.phone || "",
+      firmName: u.firm_name || "",
+      businessType: u.business_type || "",
+      businessDetails: u.business_details || "",
 
-sub_categories: Array.isArray(u.sub_categories)
-  ? u.sub_categories
-      .map((sc: any) => (typeof sc === 'string' ? sc : (sc?.name ?? '')))
-      .filter(Boolean)
-  : [],
+      // ✅ categories (safe mapping)
+      categories: Array.isArray(u.categories)
+        ? u.categories
+            .map((c: any) =>
+              typeof c === "string" ? c : c?.name || ""
+            )
+            .filter(Boolean)
+        : [],
+
+      // ✅ subcategories
+      sub_categories: Array.isArray(u.sub_categories)
+        ? u.sub_categories
+            .map((sc: any) =>
+              typeof sc === "string" ? sc : sc?.name || ""
+            )
+            .filter(Boolean)
+        : [],
+
+      // ✅ documents
       documents: Array.isArray(u.documents)
-  ? u.documents.map((d: any) => ({
-      id: d.id?.toString() || '',
-      name: d.name || 'Untitled Document',
-      type: d.type || 'PDF',
- size: formatFileSize(d.size),
-      year: d.year || '-',
-      category: d.category || '-',
-      status: d.status || 'Pending',
-      path: d.path || ''
-    }))
-  : [],
-      status: u.status || '',
-      createdAt: u.created_at || '',
-      additionalInfo: u.additional_info || '',
-      password: u.password || ''
+        ? u.documents.map((d: any) => ({
+            id: d.id?.toString() || "",
+            name: d.name || "Untitled Document",
+            type: d.type || "PDF",
+            size: formatFileSize(d.size),
+            year: d.year || "-",
+            category: d.category || "-",
+            status: d.status || "Pending",
+            path: d.path || "",
+          }))
+        : [],
+
+      status: u.status || "",
+      createdAt: u.created_at || "",
+      additionalInfo: u.additional_info || "",
+      password: "", // ❗ never expose password from API
     }));
 
-    console.log('Formatted users:', formatted); // final data used in state
+    console.log("Formatted users:", formatted);
     setUsers(formatted);
-  } catch (error) {
-    console.error('Failed to fetch users', error);
-    toast.error('Failed to load users');
+  } catch (error: any) {
+    console.error("Failed to fetch users", error);
+    toast.error(error.response?.data?.message || "Failed to load users");
     setUsers([]);
   } finally {
     setLoading(false);
   }
 };
 
- useEffect(() => {
+useEffect(() => {
     fetchUsers();
   }, []);
 
 
-
 const fetchCategories = async () => {
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
   try {
-    const res = await axios.get('/api/categories');
-    
-    // Transform backend data to your front-end format
-    const formatted = res.data.map((cat: any) => ({
-      id: cat.id.toString(),
-      name: cat.name,
-      description: cat.description,
-      subCategories: cat.sub_categories?.map((sub: any) => ({
-        id: sub.id.toString(),
-        name: sub.name,
-        description: sub.description
-      })) || []
+    const res = await axios.get("/api/categories", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    console.log("API response:", res.data);
+
+    // ✅ Correct data extraction
+    const categoriesArray = Array.isArray(res.data?.data)
+      ? res.data.data
+      : [];
+
+    // ✅ Correct mapping
+    const formatted = categoriesArray.map((cat: any) => ({
+      id: cat.id?.toString() || "",
+      name: cat.name || "",
+      description: cat.description || "",
+
+      subCategories: Array.isArray(cat.subCategories)
+        ? cat.subCategories.map((sub: any) => ({
+            id: sub.id?.toString() || "",
+            name: sub.name || "",
+            description: sub.description || "",
+          }))
+        : [],
     }));
 
     setAvailableCategories(formatted);
-  } catch (error) {
-    console.error('Failed to fetch categories', error);
-    toast.error('Failed to load categories');
+  } catch (error: any) {
+    console.error("Failed to fetch categories", error);
+
+    if (error.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(error.response?.data?.message || "Failed to load categories");
+    }
   }
 };
 
@@ -380,108 +518,205 @@ useEffect(() => {
  const handleEdit = async () => {
   if (!editUser) return;
 
-  try {   
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
 
-    // 2️⃣ Prepare payload
+  try {
+    // 1️⃣ Prepare payload
     const payload = {
       name: editUser.name,
       email: editUser.email,
       phone: editUser.phone,
       firm_name: editUser.firmName,
-      business_type: editUser.businessType,
-      business_details: editUser.businessDetails || '',
-      additional_info: editUser.additionalInfo || '',
+      business_type: Number(editUser.businessType),
+      business_details: editUser.businessDetails || "",
+      additional_info: editUser.additionalInfo || "",
       status: editUser.status,
-     
     };
 
-    // 3️⃣ Send update request
-    const response = await axios.put(`/api/users/${editUser.id}`, payload);
+    // 2️⃣ API call with auth
+    const response = await axios.put(
+      `/api/users/${editUser.id}`,
+      payload,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      }
+    );
 
-    // 4️⃣ Update local state
-    const updatedUser = response.data.user;
-    setUsers(prev =>
-      prev.map(u => (u.id === updatedUser.id
-        ? {
-            ...updatedUser,
-            categories: updatedUser.categories.map((c: any) => c.name), // keep names for frontend display
-          }
-        : u
-      ))
+    console.log("Update response:", response.data);
+
+    // 3️⃣ Extract user safely
+    const updatedUser =
+      response.data?.data || response.data?.user || response.data;
+
+    if (!updatedUser || !updatedUser.id) {
+      throw new Error("API returned unexpected structure");
+    }
+
+    // 4️⃣ Format updated user
+    const formattedUser = {
+      id: updatedUser.id?.toString() || "",
+      userId: updatedUser.user_id || "",
+      name: updatedUser.name || "",
+      email: updatedUser.email || "",
+      phone: updatedUser.phone || "",
+      firmName: updatedUser.firm_name || "",
+      businessType: updatedUser.business_type || "",
+      businessDetails: updatedUser.business_details || "",
+      categories: Array.isArray(updatedUser.categories)
+        ? updatedUser.categories.map((c: any) => c?.name || "").filter(Boolean)
+        : [],
+      sub_categories: Array.isArray(updatedUser.sub_categories)
+        ? updatedUser.sub_categories.map((sc: any) => sc?.name || "").filter(Boolean)
+        : [],
+      documents: [], // fill if needed
+      status: updatedUser.status || "",
+      createdAt: updatedUser.created_at || "",
+      additionalInfo: updatedUser.additional_info || "",
+      password: "", // never store password
+    };
+
+    // 5️⃣ Update state
+    setUsers((prev) =>
+      prev.map((u) => (u.id?.toString() === formattedUser.id ? formattedUser : u))
     );
 
     setEditUser(null);
-    toast.success('User updated successfully');
+    toast.success("User updated successfully");
   } catch (err: any) {
-    console.error('Update User Error:', err);
-    toast.error(err.response?.data?.message || err.message || 'Failed to update user');
+    console.error("Update User Error:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(
+        err.response?.data?.message || err.message || "Failed to update user"
+      );
+    }
   }
 };
 
-  const handleDelete = async (id: string) => {
+ const handleDelete = async (id: string) => {
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
   try {
-    await axios.delete(`/api/users/${id}`); // call API
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    };
 
-    // Remove from local state
-    setUsers(prev => prev.filter(u => u.id !== id));
-    if (detailUser?.id === id) setDetailUser(null);
+    // ✅ Call API
+    await axios.delete(`/api/users/${id}`, config);
 
-    toast.success('User removed successfully');
+    // ✅ Remove from local state safely
+    setUsers((prev) => prev.filter((u) => u.id?.toString() !== id.toString()));
+
+    if (detailUser?.id?.toString() === id.toString()) {
+      setDetailUser(null);
+    }
+
+    toast.success("User removed successfully");
   } catch (err: any) {
-    console.error('Delete User Error:', err);
-    toast.error(err.response?.data?.message || 'Failed to delete user');
+    console.error("Delete User Error:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || "Failed to delete user");
+    }
   }
 };
 
  const handleVerifyDoc = async (userId: string, docId: string) => {
-  try {
-    // 1️⃣ Call backend API to update status
-    const res = await axios.put(`/api/documents/${docId}/status`, { status: 'Verified' });
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
 
-    const updatedDoc = res.data.document;
+  try {
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    };
+
+    // 1️⃣ Call backend API to update document status
+    const res = await axios.put(`/api/documents/${docId}/status`, { status: "Verified" }, config);
+
+    // 2️⃣ Safely extract updated document
+    const updatedDoc = res.data?.document || res.data?.data || null;
+
+    if (!updatedDoc || !updatedDoc.id) {
+      throw new Error("Invalid API response");
+    }
+
     const updatedDocId = updatedDoc.id.toString();
 
-    // 2️⃣ Update users array in state
+    // 3️⃣ Update users array in state
     setUsers(prev =>
       prev.map(u =>
-        u.id === userId
+        u.id?.toString() === userId.toString()
           ? {
               ...u,
               documents: u.documents.map(d =>
-                d.id.toString() === updatedDocId ? { ...d, status: updatedDoc.status } : d
+                d.id?.toString() === updatedDocId
+                  ? { ...d, status: updatedDoc.status }
+                  : d
               ),
             }
           : u
       )
     );
 
-    // 3️⃣ Update detailUser if it matches
-    if (detailUser && detailUser.id === userId) {
+    // 4️⃣ Update detailUser if it matches
+    if (detailUser?.id?.toString() === userId.toString()) {
       setDetailUser(prev =>
         prev
           ? {
               ...prev,
               documents: prev.documents.map(d =>
-                d.id.toString() === updatedDocId ? { ...d, status: updatedDoc.status } : d
+                d.id?.toString() === updatedDocId
+                  ? { ...d, status: updatedDoc.status }
+                  : d
               ),
             }
           : null
       );
     }
 
-    toast.success(res.data.message || 'Document verified');
+    toast.success(res.data?.message || "Document verified");
   } catch (err: any) {
-    console.error(err);
-    toast.error(err.response?.data?.message || 'Failed to verify document');
+    console.error("Verify Document Error:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || err.message || "Failed to verify document");
+    }
   }
 };
+
 
   const handleUploadDocuments = async (files: FileList | null) => {
   if (!files || !detailUser) return;
   setUploading(true);
 
   const allowedExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx'];
-  const maxSize = 20 * 1024 * 1024;
+  const maxSize = 20 * 1024 * 1024; // 20MB
 
   const formData = new FormData();
 
@@ -498,78 +733,140 @@ useEffect(() => {
     formData.append('files[]', file);
   });
 
-  // ✅ Include user_id
+  // Include user_id and additional info
   formData.append('user_id', detailUser.id.toString());
   formData.append('year', uploadYear.toString());
   if (uploadCategory) formData.append('category', uploadCategory);
 
+  const token = localStorage.getItem('token');
+  if (!token) {
+    toast.error('Please login again');
+    setUploading(false);
+    return;
+  }
+
   try {
     const res = await axios.post('/api/documents/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
     });
 
-    toast.success(res.data.message);
-
-    const formattedDocuments = res.data.documents.map((d: any) => ({
+    // Safely get documents array
+    const docsArray = res.data?.documents || res.data?.data || [];
+    const formattedDocuments = docsArray.map((d: any) => ({
       ...d,
-      size: formatFileSize(d.size), // ✅ human-readable size
+      size: formatFileSize(d.size),
     }));
 
+    toast.success(res.data?.message || 'Documents uploaded successfully');
 
-    // update local state
+    // Update local state
     const updatedUser = {
       ...detailUser,
       documents: [...formattedDocuments, ...detailUser.documents],
     };
-    setUsers(prev => prev.map(u => u.id === detailUser.id ? updatedUser : u));
+
+    setUsers(prev =>
+      prev.map(u => u.id?.toString() === detailUser.id.toString() ? updatedUser : u)
+    );
     setDetailUser(updatedUser);
   } catch (err: any) {
-    toast.error(err.response?.data?.message || 'Upload failed');
+    console.error('Upload Error:', err);
+    if (err.response?.status === 401) {
+      toast.error('Session expired. Please login again.');
+    } else {
+      toast.error(err.response?.data?.message || 'Upload failed');
+    }
   } finally {
     setUploading(false);
   }
 };
 
-
 const downloadFile = async (doc: UserDocument) => {
+  const token = localStorage.getItem('token');
+  if (!token) {
+    toast.error('Please login again');
+    return;
+  }
+
   try {
     const res = await axios.get(`/api/documents/download/${doc.id}`, {
       responseType: 'blob', // important for binary files
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/octet-stream',
+      },
     });
 
+    // Create blob URL and trigger download
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', doc.name + '.' + doc.type);
+
+    // Safe filename fallback
+    const safeName = doc.name ? doc.name.replace(/[^\w\d_-]/g, '_') : 'document';
+    const extension = doc.type || 'pdf';
+    link.setAttribute('download', `${safeName}.${extension}`);
+
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.URL.revokeObjectURL(url);
-  } catch (err) {
-    toast.error('Failed to download file');
+
+    toast.success('File download started');
+  } catch (err: any) {
+    console.error('Download File Error:', err);
+    if (err.response?.status === 401) {
+      toast.error('Session expired. Please login again.');
+    } else {
+      toast.error(err.response?.data?.message || 'Failed to download file');
+    }
   }
 };
 
 
-  const handleDeleteDoc = async (docId: string) => {
+ const handleDeleteDoc = async (docId: string) => {
   if (!detailUser) return;
 
-  try {
-    // Call backend to delete document
-    await axios.delete(`/api/documents/${docId}`);
+  const token = localStorage.getItem('token');
+  if (!token) {
+    toast.error('Please login again');
+    return;
+  }
 
-    // Update local state
+  try {
+    // ✅ Call backend API to delete document
+    await axios.delete(`/api/documents/${docId}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+
+    // ✅ Update local state
     const updatedUser = {
       ...detailUser,
-      documents: detailUser.documents.filter(d => d.id !== docId),
+      documents: detailUser.documents.filter(d => d.id?.toString() !== docId.toString()),
     };
-    setUsers(prev => prev.map(u => u.id === detailUser.id ? updatedUser : u));
+
+    setUsers(prev =>
+      prev.map(u => u.id?.toString() === detailUser.id.toString() ? updatedUser : u)
+    );
+
     setDetailUser(updatedUser);
 
     toast.success('Document removed successfully');
   } catch (err: any) {
-    console.error(err);
-    toast.error(err.response?.data?.message || 'Failed to delete document');
+    console.error('Delete Document Error:', err);
+
+    if (err.response?.status === 401) {
+      toast.error('Session expired. Please login again.');
+    } else {
+      toast.error(err.response?.data?.message || 'Failed to delete document');
+    }
   }
 };
 

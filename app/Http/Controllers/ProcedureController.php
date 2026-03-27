@@ -4,95 +4,164 @@ namespace App\Http\Controllers;
 
 use App\Models\Procedure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ProcedureController extends Controller
 {
-    public function index()
-{
-    $procedures = Procedure::with(['subProcedures' => function ($q) {
-        $q->orderBy('id'); // or by 'order' if you have an order column
-    }])->orderBy('order')->get();
+    public function __construct()
+    {
+        $this->middleware('auth:sanctum');
+    }
 
-    return response()->json($procedures);
-}
+    // List all procedures for the authenticated host
+    public function index()
+    {
+        try {
+            $procedures = Procedure::with(['subProcedures' => function ($q) {
+                $q->orderBy('id');
+            }])
+            ->where('host_application_id', auth()->id())
+            ->orderBy('order')
+            ->get();
+
+            return response()->json([
+                'success' => true,
+                'data' => $procedures
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Failed to fetch procedures: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch procedures'
+            ], 500);
+        }
+    }
+
+    // Create a new procedure for the authenticated host
     public function store(Request $request)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:1000',
             'order' => 'required|integer',
             'status' => 'required|string',
             'locked' => 'required|boolean',
-            'signOff' => 'array',
+            'signOff' => 'nullable|array',
         ]);
 
-        $procedure = Procedure::create([
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? '',
-            'order' => $validated['order'],
-            'status' => $validated['status'],
-            'locked' => $validated['locked'],
-            'sign_off' => $validated['signOff'] ?? ['staff'=>'pending','senior'=>'pending','teamLeader'=>'pending'],
-        ]);
+        try {
+            $user = auth()->user();
+            if (!$user) {
+                return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
+            }
 
-        return response()->json($procedure);
+            $procedure = Procedure::create([
+                'host_application_id' => $user->id,
+                'name' => $validated['name'],
+                'description' => $validated['description'] ?? '',
+                'order' => $validated['order'],
+                'status' => $validated['status'],
+                'locked' => $validated['locked'],
+                'sign_off' => $validated['signOff'] ?? [
+                    'staff' => 'pending',
+                    'senior' => 'pending',
+                    'teamLeader' => 'pending'
+                ],
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => $procedure
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Failed to create procedure: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create procedure'
+            ], 500);
+        }
     }
 
+    // Update procedure description (host-specific)
     public function update(Request $request, $id)
-{
-    $procedure = Procedure::findOrFail($id);
+    {
+        $procedure = Procedure::where('id', $id)
+            ->where('host_application_id', auth()->id())
+            ->firstOrFail();
 
-    $validated = $request->validate([
-        'description' => 'required|string|max:1000',
-    ]);
+        $validated = $request->validate([
+            'description' => 'required|string|max:1000',
+        ]);
 
-    $procedure->description = $validated['description'];
-    $procedure->save();
+        try {
+            $procedure->update([
+                'description' => $validated['description']
+            ]);
 
-    return response()->json($procedure);
-}
-
-public function signOff(Request $request, $id)
-{
-    $procedure = Procedure::findOrFail($id);
-
-    // ✅ FIX: handle both string and array
-    $signOff = is_array($procedure->sign_off)
-        ? $procedure->sign_off
-        : json_decode($procedure->sign_off, true);
-
-    // Default fallback
-    if (!$signOff) {
-        $signOff = [
-            'staff' => 'pending',
-            'senior' => 'pending',
-            'teamLeader' => 'pending',
-        ];
+            return response()->json([
+                'success' => true,
+                'data' => $procedure
+            ]);
+        } catch (\Exception $e) {
+            Log::error("Failed to update procedure $id: " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to update procedure'
+            ], 500);
+        }
     }
 
-
-    // ✅ Update TL sign
-    $signOff['teamLeader'] = 'signed';
-
-    // ✅ Save (encode ONLY if needed)
-    $procedure->sign_off = json_encode($signOff);
-    $procedure->status = 'completed';
-    $procedure->save();
-
-    return response()->json([
-        'message' => 'Procedure signed off successfully',
-        'sign_off' => $signOff,
-        'status' => $procedure->status,
-    ]);
-}
-
-
- public function lock($id)
+    // Team leader sign-off (host-specific)
+    public function signOff($id)
     {
-        $procedure = Procedure::findOrFail($id);
+        $procedure = Procedure::where('id', $id)
+            ->where('host_application_id', auth()->id())
+            ->firstOrFail();
 
-        // Decode sign_off JSON if stored as JSON in DB
-        $signOff = is_string($procedure->sign_off) ? json_decode($procedure->sign_off, true) : $procedure->sign_off;
+        // Normalize sign_off
+        $signOff = $procedure->sign_off;
+        if (is_string($signOff)) {
+            $signOff = json_decode($signOff, true);
+        }
+        if (!is_array($signOff)) {
+            $signOff = ['staff' => 'pending', 'senior' => 'pending', 'teamLeader' => 'pending'];
+        }
+
+        $signOff['teamLeader'] = 'signed';
+
+        try {
+            $procedure->update([
+                'sign_off' => json_encode($signOff),
+                'status' => 'completed'
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Procedure signed off successfully',
+                'sign_off' => $signOff,
+                'status' => $procedure->status
+            ]);
+        } catch (\Exception $e) {
+            Log::error("Failed to sign off procedure $id: " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to sign off procedure'
+            ], 500);
+        }
+    }
+
+    // Lock procedure if all sign-offs are complete (host-specific)
+    public function lock($id)
+    {
+        $procedure = Procedure::where('id', $id)
+            ->where('host_application_id', auth()->id())
+            ->firstOrFail();
+
+        // Normalize sign_off
+        $signOff = $procedure->sign_off;
+        if (is_string($signOff)) {
+            $signOff = json_decode($signOff, true);
+        }
 
         if (
             !$signOff ||
@@ -101,18 +170,28 @@ public function signOff(Request $request, $id)
             $signOff['teamLeader'] !== 'signed'
         ) {
             return response()->json([
-                'error' => 'All three sign-offs (Staff, Senior, Team Leader) must be completed before locking.'
+                'success' => false,
+                'message' => 'All three sign-offs (Staff, Senior, Team Leader) must be completed before locking.'
             ], 400);
         }
 
-        $procedure->locked = true;
-        $procedure->status = 'locked';
-        $procedure->save();
+        try {
+            $procedure->update([
+                'locked' => true,
+                'status' => 'locked'
+            ]);
 
-        return response()->json([
-            'message' => 'Procedure locked successfully.',
-            'procedure' => $procedure
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Procedure locked successfully',
+                'procedure' => $procedure
+            ]);
+        } catch (\Exception $e) {
+            Log::error("Failed to lock procedure $id: " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to lock procedure'
+            ], 500);
+        }
     }
-    
 }

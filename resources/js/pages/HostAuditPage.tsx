@@ -17,6 +17,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 
 
 // Types
@@ -83,480 +84,662 @@ const HostAuditPage = () => {
   const [newProcDesc, setNewProcDesc] = useState('');
   const [newSubDesc, setNewSubDesc] = useState('');
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [user, setUser] = useState(null);
+     const navigate = useNavigate();
 
   const getMember = (id: string) =>
     team.find(m => m.user_id === id); // Use user_id consistently
 
 
-  // Handlers
-  const handleAddMember = async () => {
-    if (!newMember.name || !newMember.email) return;
-
-    try {
-      const res = await axios.post('/api/team-members', newMember, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const data = res.data;
-
-      setTeam([...team, data]); // backend response
-      setNewMember({ name: '', email: '', role: 'Staff' });
-      setShowAddMember(false);
-
-      toast({
-        title: 'Member Added',
-        description: `${data.name} added as ${data.role}`,
-      });
-
-    } catch (error: any) {
-      console.error(error);
-
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Could not add member',
-        variant: 'destructive',
-      });
-    }
-  };
-
 
   useEffect(() => {
-    const fetchTeam = async () => {
-      try {
-        const res = await fetch('/api/team-members');
-
-        if (!res.ok) throw new Error('Failed to fetch');
-
-        const data = await res.json();
-        console.log('Data:', data);
-        setTeam(data);
-
-      } catch (error) {
-        console.error(error);
-
-        toast({
-          title: 'Error',
-          description: 'Failed to load team members',
-          variant: 'destructive',
-        });
-      }
-    };
-
-    fetchTeam();
-  }, []);
+        const checkSession = async () => {
+          try {
+            const response = await axios.get("/api/host-check-session", { withCredentials: true });
+            if (response.data.logged_in) {
+              setUser(response.data.user);
+              navigate("/host-admin");
+            }
+          } catch (error) {
+            console.error("Session check failed:", error);
+          }
+        };
+    
+        checkSession();
+      }, [navigate]);
 
 
+  // Handlers
+ const handleAddMember = async () => {
+  // 1️⃣ Basic validation
+  if (!newMember.name?.trim() || !newMember.email?.trim()) {
+    toast({
+      title: 'Validation Error',
+      description: 'Name and email are required.',
+      variant: 'destructive',
+    });
+    return;
+  }
 
+  try {
+    // 2️⃣ Get token from localStorage (if using token auth)
+    const token = localStorage.getItem('token');
 
-  const handleRemoveMember = async (id: string) => {
+    // 3️⃣ Send POST request with token or withCredentials for Sanctum cookie
+    const res = await axios.post(
+      '/api/team-members',
+      newMember,
+      token
+        ? {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        : { withCredentials: true, headers: { 'Content-Type': 'application/json' } }
+    );
+
+    // 4️⃣ Extract backend response
+    const data = res.data.data || res.data;
+
+    // 5️⃣ Update state
+    setTeam(prev => [...prev, data]);
+    setNewMember({ name: '', email: '', role: 'Staff' });
+    setShowAddMember(false);
+
+    // 6️⃣ Success toast
+    toast({
+      title: 'Member Added',
+      description: `${data.name} added as ${data.role || 'Staff'}`,
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('Add Team Member Error:', error);
+
+    toast({
+      title: 'Error',
+      description: error.response?.data?.message || 'Could not add member',
+      variant: 'destructive',
+    });
+  }
+};
+
+  useEffect(() => {
+  const fetchTeam = async () => {
     try {
-      await axios.delete(`/api/team-members/${id}`);
+      // ✅ Get token if using token-based auth
+      const token = localStorage.getItem('token');
 
-      setTeam(team.filter(m => m.id !== id));
+      // ✅ Fetch with token or withCredentials for Sanctum cookie
+      const res = await axios.get('/api/team-members', token
+        ? { headers: { Authorization: `Bearer ${token}` } }
+        : { withCredentials: true }
+      );
 
-      toast({
-        title: 'Member Removed',
-      });
+      // ✅ Extract data safely
+      const data = res.data.data || res.data;
 
+      console.log('Fetched team members:', data);
+      setTeam(Array.isArray(data) ? data : []);
     } catch (error: any) {
-      console.error(error);
+      console.error('Fetch team members error:', error);
 
       toast({
         title: 'Error',
-        description: 'Failed to remove member',
+        description: error.response?.data?.message || 'Failed to load team members',
         variant: 'destructive',
       });
     }
   };
+
+  fetchTeam();
+}, []);
+
+
+
+ const handleRemoveMember = async (id: string) => {
+  try {
+    // ✅ Get token if using token-based auth
+    const token = localStorage.getItem('token');
+
+    // ✅ Send DELETE request with token or withCredentials for Sanctum cookie
+    await axios.delete(`/api/team-members/${id}`, token
+      ? { headers: { Authorization: `Bearer ${token}` } }
+      : { withCredentials: true }
+    );
+
+    // ✅ Update local state safely
+    setTeam(prev => prev.filter(m => m.id !== id));
+
+    toast({
+      title: 'Member Removed',
+      description: 'Team member has been removed successfully',
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('Remove Team Member Error:', error);
+
+    toast({
+      title: 'Error',
+      description: error.response?.data?.message || 'Failed to remove member',
+      variant: 'destructive',
+    });
+  }
+};
 
 
 
   const handleAddProcedure = async () => {
-    if (!newProcName) return;
+  if (!newProcName.trim()) {
+    toast({ title: 'Procedure name is required', variant: 'destructive' });
+    return;
+  }
 
+  try {
+    // ✅ Prepare payload
+    const payload = {
+      name: newProcName,
+      description: newProcDesc || '',
+      order: procedures.length + 1,
+      status: 'pending',
+      locked: false,
+      subProcedures: [],
+      signOff: { staff: 'pending', senior: 'pending', teamLeader: 'pending' },
+    };
+
+    // ✅ Get token if using token-based auth
+    const token = localStorage.getItem('token');
+
+    // ✅ Send POST request with token or withCredentials for Sanctum
+    const res = await axios.post('/api/procedures', payload, token
+      ? { headers: { Authorization: `Bearer ${token}` } }
+      : { withCredentials: true }
+    );
+
+    // ✅ Update state with backend response
+    setProcedures(prev => [...prev, res.data]);
+
+    // ✅ Reset form & close modal
+    setNewProcName('');
+    setNewProcDesc('');
+    setShowAddProcedure(false);
+
+    toast({ title: 'Procedure Added', description: 'Procedure created successfully' });
+  } catch (error: any) {
+    console.error('Add Procedure Error:', error);
+
+    toast({
+      title: 'Error',
+      description: error.response?.data?.message || 'Failed to add procedure',
+      variant: 'destructive',
+    });
+  }
+};
+
+ useEffect(() => {
+  if (!team || team.length === 0) return;
+
+  const fetchProcedures = async () => {
     try {
-      const payload = {
-        name: newProcName,
-        description: newProcDesc,
-        order: procedures.length + 1,
-        status: 'pending',
-        locked: false,
-        subProcedures: [],
-        signOff: { staff: 'pending', senior: 'pending', teamLeader: 'pending' },
-      };
+      const token = localStorage.getItem('token');
+      const config: any = token
+        ? { headers: { Authorization: `Bearer ${token}` } }
+        : { withCredentials: true };
 
-      // POST to Laravel backend
-      const res = await axios.post('/api/procedures', payload);
+      const res = await axios.get('/api/procedures', config);
 
-      // Add the newly created procedure from backend response
-      setProcedures([...procedures, res.data]);
+      // If backend returns { success: true, data: [...] }
+      const procedures = res.data?.data || res.data || [];
 
-      // Reset form & close dialog
-      setNewProcName('');
-      setNewProcDesc('');
-      setShowAddProcedure(false);
-
-      toast({ title: 'Procedure Added' });
-
-    } catch (error) {
-      console.error(error);
-      toast({
-        title: 'Error',
-        description: 'Failed to add procedure',
-        variant: 'destructive',
-      });
-    }
-  };
-
-
-
-  useEffect(() => {
-    if (!team || team.length === 0) return;
-
-    const fetchProcedures = async () => {
-      try {
-        const res = await axios.get('/api/procedures');
-
-        const normalized = res.data.map((p: any) => {
-          // Normalize sign_off: parse if it's a string
-          let signOff: any = { staff: 'pending', senior: 'pending', teamLeader: 'pending' };
-          if (p.sign_off) {
-            if (typeof p.sign_off === 'string') {
-              try {
-                signOff = JSON.parse(p.sign_off);
-              } catch {
-                // fallback to defaults
-                signOff = { staff: 'pending', senior: 'pending', teamLeader: 'pending' };
-              }
-            } else {
-              signOff = p.sign_off;
-            }
+      const normalized = procedures.map((p: any) => {
+        let signOff = { staff: 'pending', senior: 'pending', teamLeader: 'pending' };
+        if (p.sign_off) {
+          if (typeof p.sign_off === 'string') {
+            try { signOff = JSON.parse(p.sign_off); } catch {}
+          } else {
+            signOff = p.sign_off;
           }
+        }
+
+        const subProcedures = (p.sub_procedures || []).map((sp: any) => {
+          const doneId = sp.done_by?.member_id || sp.done_by?.memberId || '';
+          const checkedId = sp.checked_by?.member_id || sp.checked_by?.memberId || '';
+
+          const doneByMember = team.find(m => m.user_id === doneId || m.id === doneId);
+          const checkedByMember = team.find(m => m.user_id === checkedId || m.id === checkedId);
 
           return {
-            ...p,
-            signOff,
-            subProcedures: (p.sub_procedures || []).map((sp: any) => {
-              const doneId = sp.done_by?.member_id || sp.done_by?.memberId || '';
-              const checkedId = sp.checked_by?.member_id || sp.checked_by?.memberId || '';
-
-              const doneByMember = team.find(m => m.user_id === doneId || m.id === doneId);
-              const checkedByMember = team.find(m => m.user_id === checkedId || m.id === checkedId);
-
-              return {
-                ...sp,
-                doneBy: {
-                  memberId: doneId,
-                  name: doneByMember?.name || 'Unknown',
-                  status: sp.done_by?.status || 'pending',
-                },
-                checkedBy: {
-                  memberId: checkedId,
-                  name: checkedByMember?.name || 'Unknown',
-                  status: sp.checked_by?.status || 'pending',
-                },
-              };
-            }),
+            ...sp,
+            doneBy: {
+              memberId: doneId,
+              name: doneByMember?.name || 'Unknown',
+              status: sp.done_by?.status || 'pending',
+            },
+            checkedBy: {
+              memberId: checkedId,
+              name: checkedByMember?.name || 'Unknown',
+              status: sp.checked_by?.status || 'pending',
+            },
           };
         });
 
-        console.log('✅ FIXED DATA:', normalized);
-        setProcedures(normalized);
-      } catch (error) {
-        console.error('Failed to fetch procedures:', error);
-        toast({
-          title: 'Error',
-          description: 'Could not load procedures',
-          variant: 'destructive',
-        });
-      }
-    };
+        return { ...p, signOff, subProcedures };
+      });
 
-    fetchProcedures();
-  }, [team]);
-
-
-  const handleAddSubProcedure = async (procId: string) => {
-    try {
-      console.log('Finding procedure with ID:', procId);
-      const procedure = procedures.find(p => Number(p.id) === Number(procId));
-      if (!procedure) {
-        console.error('Procedure not found for ID:', procId, procedures);
-        return;
-      }
-
-      const payload = {
-        procedure_id: procedure.id,
-        description: newSubDesc,
-        done_by: { member_id: '', status: 'pending' },
-        checked_by: { member_id: '', status: 'pending' },
-        files: [],
-      };
-
-      const res = await axios.post('/api/sub-procedures', payload);
-      console.log('Backend response:', res.data);
-
-      setProcedures(procedures.map(p =>
-        p.id === procedure.id
-          ? { ...p, subProcedures: [...(p.subProcedures || []), res.data] }
-          : p
-      ));
-
-      setNewSubDesc('');
-      setShowAddSubProc(null);
-
-      toast({ title: 'Sub-Procedure Added' });
-
-    } catch (error) {
-      console.error('Failed to add sub-procedure:', error);
-      toast({ title: 'Error', description: 'Failed to add sub-procedure', variant: 'destructive' });
-    }
-  };
-
-
-  const handleSaveDesc = async () => {
-    if (!editingDesc) return;
-
-    try {
-      if (editingDesc.type === 'proc') {
-        // Update backend procedure description
-        const res = await axios.put(`/api/procedures/${editingDesc.id}`, {
-          description: editingDesc.desc,
-        });
-        console.log('Updated procedure:', res.data);
-
-        // Update local state
-        setProcedures(procedures.map(p =>
-          p.id === editingDesc.id ? { ...p, description: res.data.description } : p
-        ));
-      } else {
-        // Update backend sub-procedure description
-        const parentProc = procedures.find(p =>
-          p.subProcedures.some(sp => sp.id === editingDesc.id)
-        );
-
-        if (!parentProc) {
-          console.log('Parent procedure not found for sub-procedure ID:', editingDesc.id);
-          return;
-        }
-
-        const subProc = parentProc.subProcedures.find(sp => sp.id === editingDesc.id);
-
-        const res = await axios.put(`/api/sub-procedures/${editingDesc.id}`, {
-          description: editingDesc.desc,
-        });
-        console.log('Updated sub-procedure:', res.data);
-
-        // Update local state
-        setProcedures(procedures.map(p => p.id === parentProc.id ? {
-          ...p,
-          subProcedures: p.subProcedures.map(sp =>
-            sp.id === editingDesc.id ? { ...sp, description: res.data.description } : sp
-          )
-        } : p));
-      }
-
-      setEditingDesc(null);
-      toast({ title: 'Description Updated' });
-
-    } catch (error) {
-      console.error('Failed to update description:', error);
+      console.log('✅ Normalized Procedures:', normalized);
+      setProcedures(normalized);
+    } catch (err: any) {
+      console.error('Failed to fetch procedures:', err);
       toast({
         title: 'Error',
-        description: 'Could not update description',
+        description: err.response?.data?.message || 'Could not load procedures',
         variant: 'destructive',
       });
     }
   };
 
-  const handleSignSubProc = async (
-    procId: string,
-    subId: string,
-    field: 'doneBy' | 'checkedBy'
-  ) => {
-    try {
-      // Fetch Team Leader ID dynamically
-      const leaderResponse = await axios.get('/api/team-leader');
-      const teamLeaderId = leaderResponse.data.user_id || leaderResponse.data.id;
-      const teamLeaderName = leaderResponse.data.name || 'Team Leader';
+  fetchProcedures();
+}, [team]);
 
-      // Find procedure
-      const procedure = procedures?.find(p => p.id === procId);
-      if (!procedure) return;
-
-      // Find sub-procedure
-      const subProc = procedure.subProcedures?.find(sp => sp.id === subId);
-      if (!subProc) return;
-
-      // Update local sub-procedure
-      const updatedSubProc = {
-        ...subProc,
-        [field]: { memberId: teamLeaderId, status: 'signed' as SignStatus },
-      };
-
-      const updatedSubProcedures = procedure.subProcedures.map(sp =>
-        sp.id === subId ? updatedSubProc : sp
-      );
-
-      // Check overall sign-offs
-      const allDone = updatedSubProcedures.every(sp => sp.doneBy?.status === 'signed');
-      const allChecked = updatedSubProcedures.every(sp => sp.checkedBy?.status === 'signed');
-
-      const updatedProcedure = {
-        ...procedure,
-        subProcedures: updatedSubProcedures,
-        signOff: {
-          ...procedure.signOff,
-          staff: allDone ? 'signed' : procedure.signOff?.staff ?? 'pending',
-          senior: allChecked ? 'signed' : procedure.signOff?.senior ?? 'pending',
-        },
-        status:
-          allDone && allChecked && procedure.signOff?.teamLeader === 'signed'
-            ? 'completed'
-            : allDone || allChecked
-              ? 'in-progress'
-              : procedure.status,
-      };
-
-      // Update frontend state
-      setProcedures(prev => prev.map(p => (p.id === procId ? updatedProcedure : p)));
-
-      // Send sign to backend
-      await axios.put(`/api/sub-procedures/${subId}/sign`, {
-        field,
-        member_id: teamLeaderId,
-        status: 'signed',
-      });
-
-      toast({
-        title: '📧 Notification Sent',
-        description: `"${teamLeaderName}" has completed "${subProc.description}" and handed over to the next reviewer."`,
-      });
-    } catch (error: any) {
-      console.error('Sign sub-procedure error:', error);
+ const handleAddSubProcedure = async (procId: string) => {
+  try {
+    // 1️⃣ Find the procedure
+    const procedure = procedures.find(p => Number(p.id) === Number(procId));
+    if (!procedure) {
+      console.error('Procedure not found for ID:', procId, procedures);
       toast({
         title: 'Error',
-        description: error?.response?.data?.error || error?.message || 'Failed to sign sub-procedure',
+        description: 'Procedure not found',
         variant: 'destructive',
-      });
-    }
-  };
-
-  const handleSignOff = async (procId: string) => {
-    if (!isTeamLeader) return;
-
-    try {
-      const res = await axios.put(`/api/procedures/${procId}/sign-off`);
-
-      setProcedures(prev =>
-        prev.map(p =>
-          p.id === procId
-            ? {
-              ...p,
-              signOff: res.data.sign_off,
-              status: res.data.status,
-            }
-            : p
-        )
-      );
-
-      toast({
-        title: 'Signed Off',
-        description: 'Procedure signed off by Team Leader.',
-      });
-
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error?.response?.data?.message || 'Failed to sign off',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleLock = async (procId: string) => {
-    if (!isTeamLeader) return;
-
-    // Find procedure locally
-    const proc = procedures.find(p => p.id === procId);
-    if (!proc) return;
-
-    // Check if all sign-offs are completed
-    if (proc.signOff.staff !== 'signed' || proc.signOff.senior !== 'signed' || proc.signOff.teamLeader !== 'signed') {
-      toast({
-        title: 'Cannot Lock',
-        description: 'All three sign-offs must be completed before locking.',
-        variant: 'destructive'
       });
       return;
     }
 
-    try {
-      // Call backend to lock the procedure
-      const res = await axios.put(`/api/procedures/${procId}/lock`);
+    // 2️⃣ Prepare payload
+    const payload = {
+      procedure_id: procedure.id,
+      description: newSubDesc,
+      done_by: { member_id: '', status: 'pending' },
+      checked_by: { member_id: '', status: 'pending' },
+      files: [],
+    };
 
-      // Update frontend state with the response from backend
-      setProcedures(prev =>
-        prev.map(p => p.id === procId ? { ...p, locked: true, status: 'locked' } : p)
+    // 3️⃣ Call API (add token or credentials for auth)
+    const token = localStorage.getItem('token'); // if using Bearer token
+    const res = await axios.post('/api/sub-procedures', payload, token
+      ? { headers: { Authorization: `Bearer ${token}` } }
+      : { withCredentials: true } // fallback for Sanctum
+    );
+
+    const newSubProc = res.data;
+
+    // 4️⃣ Update state immutably
+    setProcedures(prev =>
+      prev.map(p =>
+        p.id === procedure.id
+          ? { ...p, subProcedures: [...(p.subProcedures || []), newSubProc] }
+          : p
+      )
+    );
+
+    // 5️⃣ Reset form & UI state
+    setNewSubDesc('');
+    setShowAddSubProc(null);
+
+    toast({ title: 'Sub-Procedure Added' });
+  } catch (err: any) {
+    console.error('Failed to add sub-procedure:', err);
+    toast({
+      title: 'Error',
+      description: err.response?.data?.message || 'Failed to add sub-procedure',
+      variant: 'destructive',
+    });
+  }
+};
+
+
+  const handleSaveDesc = async () => {
+  if (!editingDesc) return;
+
+  try {
+    if (editingDesc.type === 'proc') {
+      // ✅ Update backend procedure description
+      const token = localStorage.getItem('token'); // for Bearer auth
+      const res = await axios.put(
+        `/api/procedures/${editingDesc.id}`,
+        { description: editingDesc.desc },
+        token ? { headers: { Authorization: `Bearer ${token}` } } : { withCredentials: true }
       );
 
-      toast({
-        title: '🔒 Procedure Locked',
-        description: res.data.message || 'Files are now view-only.'
-      });
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error?.response?.data?.error || error?.message || 'Failed to lock procedure',
-        variant: 'destructive'
-      });
-    }
-  };
+      const updatedDesc = res.data.description;
 
-
-
-  const handleFileUpload = async (procId: string, subId: string) => {
-    try {
-      const fileName = `Upload_${Date.now()}.pdf`;
-      const newFile = {
-        name: fileName,
-        type: 'pdf',
-        uploadedAt: new Date().toISOString().split('T')[0],
-      };
-
-      // Update backend
-      await axios.put(`/api/sub-procedures/${subId}/files`, {
-        file: newFile,
-      });
-
-      // Update frontend state
+      // ✅ Update local state immutably
       setProcedures(prev =>
         prev.map(p =>
-          p.id === procId
+          p.id === editingDesc.id ? { ...p, description: updatedDesc } : p
+        )
+      );
+    } else {
+      // ✅ Update backend sub-procedure description
+      const parentProc = procedures.find(p =>
+        p.subProcedures?.some(sp => sp.id === editingDesc.id)
+      );
+
+      if (!parentProc) {
+        console.warn('Parent procedure not found for sub-procedure ID:', editingDesc.id);
+        toast({
+          title: 'Error',
+          description: 'Parent procedure not found',
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      const token = localStorage.getItem('token');
+      const res = await axios.put(
+        `/api/sub-procedures/${editingDesc.id}`,
+        { description: editingDesc.desc },
+        token ? { headers: { Authorization: `Bearer ${token}` } } : { withCredentials: true }
+      );
+
+      const updatedSubDesc = res.data.description;
+
+      // ✅ Update local state immutably
+      setProcedures(prev =>
+        prev.map(p =>
+          p.id === parentProc.id
             ? {
-              ...p,
-              subProcedures: p.subProcedures.map(sp =>
-                sp.id === subId
-                  ? { ...sp, files: [...sp.files, newFile] }
-                  : sp
-              ),
-            }
+                ...p,
+                subProcedures: p.subProcedures.map(sp =>
+                  sp.id === editingDesc.id
+                    ? { ...sp, description: updatedSubDesc }
+                    : sp
+                ),
+              }
             : p
         )
       );
-
-      toast({ title: 'File Uploaded', description: fileName });
-    } catch (error: any) {
-      console.error('File upload error:', error);
-      toast({
-        title: 'Error',
-        description: error?.response?.data?.message || 'Failed to upload file',
-        variant: 'destructive',
-      });
     }
-  };
+
+    setEditingDesc(null);
+    toast({ title: 'Description Updated' });
+  } catch (err: any) {
+    console.error('Failed to update description:', err);
+    toast({
+      title: 'Error',
+      description: err.response?.data?.message || 'Could not update description',
+      variant: 'destructive',
+    });
+  }
+};
+
+ const handleSignSubProc = async (
+  procId: string,
+  subId: string,
+  field: 'doneBy' | 'checkedBy'
+) => {
+  try {
+    // 1️⃣ Get token from localStorage
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('No auth token found');
+
+    const axiosConfig = {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    };
+
+    // 2️⃣ Fetch Team Leader info dynamically
+    const leaderResponse = await axios.get('/api/team-leader', axiosConfig);
+    const teamLeaderId = leaderResponse.data.user_id ?? leaderResponse.data.id;
+    const teamLeaderName = leaderResponse.data.name ?? 'Team Leader';
+
+    if (!procedures?.length) return;
+
+    // 3️⃣ Find procedure and sub-procedure
+    const procedure = procedures.find(p => p.id === procId);
+    if (!procedure) return;
+
+    const subProc = procedure.subProcedures?.find(sp => sp.id === subId);
+    if (!subProc) return;
+
+    // 4️⃣ Update local sub-procedure
+    const updatedSubProc = {
+      ...subProc,
+      [field]: { memberId: teamLeaderId, status: 'signed' as SignStatus },
+    };
+
+    const updatedSubProcedures = procedure.subProcedures.map(sp =>
+      sp.id === subId ? updatedSubProc : sp
+    );
+
+    // 5️⃣ Check overall sign-offs
+    const allDone = updatedSubProcedures.every(sp => sp.doneBy?.status === 'signed');
+    const allChecked = updatedSubProcedures.every(sp => sp.checkedBy?.status === 'signed');
+
+    const updatedProcedure = {
+      ...procedure,
+      subProcedures: updatedSubProcedures,
+      signOff: {
+        staff: allDone ? 'signed' : procedure.signOff?.staff ?? 'pending',
+        senior: allChecked ? 'signed' : procedure.signOff?.senior ?? 'pending',
+        teamLeader: procedure.signOff?.teamLeader ?? 'pending',
+      },
+      status:
+        allDone && allChecked && procedure.signOff?.teamLeader === 'signed'
+          ? 'completed'
+          : allDone || allChecked
+          ? 'in-progress'
+          : procedure.status,
+    };
+
+    // 6️⃣ Update frontend state immutably
+    setProcedures(prev => prev.map(p => (p.id === procId ? updatedProcedure : p)));
+
+    // 7️⃣ Send sign-off to backend with token
+    await axios.put(
+      `/api/sub-procedures/${subId}/sign`,
+      {
+        field,
+        member_id: teamLeaderId,
+        status: 'signed',
+      },
+      axiosConfig
+    );
+
+    // 8️⃣ Show success toast
+    toast({
+      title: '📧 Notification Sent',
+      description: `"${teamLeaderName}" has completed "${subProc.description}" and handed over to the next reviewer."`,
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('Sign sub-procedure error:', error);
+    toast({
+      title: 'Error',
+      description: error?.response?.data?.error || error?.message || 'Failed to sign sub-procedure',
+      variant: 'destructive',
+    });
+  }
+};
+
+const handleSignOff = async (procId: string) => {
+  // ✅ Only team leaders can sign off
+  if (!isTeamLeader) return;
+
+  try {
+    // 1️⃣ Get token from localStorage
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('Authentication token not found');
+
+    // 2️⃣ Send PUT request with Authorization header
+    const res = await axios.put(
+      `/api/procedures/${procId}/sign-off`,
+      {},
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    // 3️⃣ Update frontend state
+    setProcedures(prev =>
+      prev.map(proc =>
+        proc.id === procId
+          ? {
+              ...proc,
+              signOff: res.data.sign_off,
+              status: res.data.status,
+            }
+          : proc
+      )
+    );
+
+    // 4️⃣ Success toast
+    toast({
+      title: 'Signed Off',
+      description: 'Procedure signed off by Team Leader.',
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('Sign off error:', error);
+    toast({
+      title: 'Error',
+      description:
+        error?.response?.data?.message || error.message || 'Failed to sign off',
+      variant: 'destructive',
+    });
+  }
+};
+
+
+ const handleLock = async (procId: string) => {
+  // ✅ Only Team Leader can lock
+  if (!isTeamLeader) return;
+
+  // ✅ Find procedure locally
+  const proc = procedures.find(p => p.id === procId);
+  if (!proc) return;
+
+  // ✅ Check if all sign-offs are completed
+  if (
+    proc.signOff.staff !== 'signed' ||
+    proc.signOff.senior !== 'signed' ||
+    proc.signOff.teamLeader !== 'signed'
+  ) {
+    toast({
+      title: 'Cannot Lock',
+      description: 'All three sign-offs must be completed before locking.',
+      variant: 'destructive',
+    });
+    return;
+  }
+
+  try {
+    // 1️⃣ Get token from localStorage
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('Authentication token not found');
+
+    // 2️⃣ Call backend to lock the procedure with Authorization header
+    const res = await axios.put(
+      `/api/procedures/${procId}/lock`,
+      {},
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    // 3️⃣ Update frontend state with backend response
+    setProcedures(prev =>
+      prev.map(p =>
+        p.id === procId ? { ...p, locked: true, status: 'locked' } : p
+      )
+    );
+
+    // 4️⃣ Success toast
+    toast({
+      title: '🔒 Procedure Locked',
+      description: res.data.message || 'Files are now view-only.',
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('Lock procedure error:', error);
+    toast({
+      title: 'Error',
+      description:
+        error?.response?.data?.error || error?.message || 'Failed to lock procedure',
+      variant: 'destructive',
+    });
+  }
+};
+
+const handleFileUpload = async (procId: string, subId: string) => {
+  try {
+    const token = localStorage.getItem('token'); // ✅ get token from localStorage
+    if (!token) throw new Error('Authentication token not found');
+
+    const fileName = `Upload_${Date.now()}.pdf`;
+    const newFile = {
+      name: fileName,
+      type: 'pdf',
+      uploadedAt: new Date().toISOString().split('T')[0], // YYYY-MM-DD
+    };
+
+    // 1️⃣ Send PUT request with Authorization header
+    await axios.put(
+      `/api/sub-procedures/${subId}/files`,
+      { file: newFile },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    // 2️⃣ Update frontend state safely
+    setProcedures(prev =>
+      prev.map(proc =>
+        proc.id === procId
+          ? {
+              ...proc,
+              subProcedures: proc.subProcedures.map(subProc =>
+                subProc.id === subId
+                  ? {
+                      ...subProc,
+                      files: Array.isArray(subProc.files)
+                        ? [...subProc.files, newFile]
+                        : [newFile],
+                    }
+                  : subProc
+              ),
+            }
+          : proc
+      )
+    );
+
+    // 3️⃣ Success toast
+    toast({
+      title: 'File Uploaded',
+      description: `${fileName} uploaded successfully`,
+      variant: 'default',
+    });
+  } catch (error: any) {
+    console.error('File upload error:', error);
+    toast({
+      title: 'Error',
+      description:
+        error?.response?.data?.message || error.message || 'Failed to upload file',
+      variant: 'destructive',
+    });
+  }
+};
 
   const handleDragStart = (id: string) => setDraggedId(id);
   const handleDragOver = (e: React.DragEvent, targetId: string) => {

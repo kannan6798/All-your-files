@@ -33,7 +33,7 @@ const CredentialsModal = ({ appId, apiKey, onClose }: Props) => {
               <p className="font-display text-2xl text-card font-bold">{appId}</p>
             </div>
             <div className="border border-card/10 bg-card/5 backdrop-blur-sm rounded-xl p-5">
-              <p className="text-[10px] uppercase tracking-widest text-card/30 font-semibold mb-1.5">API Key</p>
+              <p className="text-[10px] uppercase tracking-widest text-card/30 font-semibold mb-1.5">Password</p>
               <p className="font-display text-base text-card break-all">{apiKey}</p>
             </div>
           </div>

@@ -12,6 +12,8 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        '/admin/reset-password-submit', // ✅ Add this route
+        '/host-admin/reset-password-submit',
+        '/user/reset-password-submit',
     ];
 }

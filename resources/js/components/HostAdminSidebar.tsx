@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Database, CreditCard, HardDrive, Settings, LogOut, FolderTree, Layers, ClipboardCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Database, CreditCard, HardDrive, Settings, LogOut, FolderTree, Layers, ClipboardCheck, User } from 'lucide-react';
 
 const navItems = [
   { label: 'Dashboard', icon: LayoutDashboard, path: '/host' },
@@ -9,6 +9,7 @@ const navItems = [
   { label: 'Audit', icon: ClipboardCheck, path: '/host/audit' },
   { label: 'Subscriptions', icon: CreditCard, path: '/host/subscriptions' },
   { label: 'Storage', icon: HardDrive, path: '/host/storage' },
+  { label: 'Profile', icon: User, path: '/host/profile' },
   { label: 'Settings', icon: Settings, path: '/host/settings' },
 ];
 

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 
 interface SubCategory {
   id: string;
@@ -67,6 +68,9 @@ const HostCategoriesPage = () => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ catId: string; subId?: string } | null>(null);
 
+   const [user, setUser] = useState(null);
+   const navigate = useNavigate();
+
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
@@ -98,73 +102,117 @@ const HostCategoriesPage = () => {
   loadCategories();
 }, []);
 
+
+useEffect(() => {
+      const checkSession = async () => {
+        try {
+          const response = await axios.get("/api/host-check-session", { withCredentials: true });
+          if (response.data.logged_in) {
+            setUser(response.data.user);
+            navigate("/host-admin");
+          }
+        } catch (error) {
+          console.error("Session check failed:", error);
+        }
+      };
+  
+      checkSession();
+    }, [navigate]);
+
+    
+
 const loadCategories = async () => {
   try {
-    const res = await axios.get(`/api/categories`);
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('No auth token found. Please log in.');
 
-    const formatted = res.data.map((cat:any)=>({
+    const res = await axios.get('/api/categories', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+
+    // Laravel API returns { success: true, data: [...] }
+    const categoriesData = Array.isArray(res.data.data) ? res.data.data : [];
+
+    const formatted = categoriesData.map((cat: any) => ({
       id: cat.id.toString(),
       name: cat.name,
       description: cat.description,
-      subCategories: cat.sub_categories || []
+      subCategories: cat.subCategories || [], // matches Laravel 'with' relationship
     }));
 
     setCategories(formatted);
-  } catch (error) {
-    toast.error("Failed to load categories");
+  } catch (error: any) {
+    console.error('Failed to load categories:', error.response?.data || error.message);
+    toast.error('Failed to load categories: ' + (error.message || 'Unknown error'));
   }
 };
 
- const handleSave = async () => {
+
+const handleSave = async () => {
   if (!formName.trim()) {
     toast.error("Name is required");
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("No auth token found. Please log in.");
     return;
   }
 
   try {
     let response;
 
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    };
+
     if (modalMode === "add-category") {
-      response = await axios.post("/api/categories", {
-        name: formName,
-        description: formDesc
-      });
+      response = await axios.post(
+        "/api/categories",
+        { name: formName, description: formDesc },
+        config
+      );
       toast.success("Category created");
-    }
-
-    else if (modalMode === "edit-category" && editTarget.catId) {
-      response = await axios.put(`/api/categories/${editTarget.catId}`, {
-        name: formName,
-        description: formDesc
-      });
+    } else if (modalMode === "edit-category" && editTarget.catId) {
+      response = await axios.put(
+        `/api/categories/${editTarget.catId}`,
+        { name: formName, description: formDesc },
+        config
+      );
       toast.success("Category updated");
-    }
-
-    else if (modalMode === "add-sub" && editTarget.catId) {
-      response = await axios.post("/api/subcategories", {
-        category_id: Number(editTarget.catId), // convert to number
-        name: formName,
-        description: formDesc
-      });
+    } else if (modalMode === "add-sub" && editTarget.catId) {
+      response = await axios.post(
+        "/api/subcategories",
+        { category_id: Number(editTarget.catId), name: formName, description: formDesc },
+        config
+      );
       toast.success("Subcategory added");
-    }
-
-    else if (modalMode === "edit-sub" && editTarget.subId) {
-      response = await axios.put(`/api/subcategories/${editTarget.subId}`, {
-        name: formName,
-        description: formDesc
-      });
+    } else if (modalMode === "edit-sub" && editTarget.subId) {
+      response = await axios.put(
+        `/api/subcategories/${editTarget.subId}`,
+        { name: formName, description: formDesc },
+        config
+      );
       toast.success("Subcategory updated");
     }
 
+    // reset form and close modal
     setModalOpen(false);
     setFormName("");
     setFormDesc("");
     setEditTarget({});
-    loadCategories(); // reload categories
 
-  } catch (error: any) {
+    loadCategories(); // refresh categories
 
+  } catch (err) {
+    const error = err as AxiosError;
     console.error("API ERROR:", error);
 
     if (error.response) {
@@ -176,32 +224,40 @@ const loadCategories = async () => {
   }
 };
 
-  const confirmDelete = async () => {
-
+ const confirmDelete = async () => {
   if (!deleteTarget) return;
 
-  try {
-
-    if (deleteTarget.subId) {
-
-      await axios.delete(`/api/subcategories/${deleteTarget.subId}`);
-      toast.success("Subcategory deleted");
-
-    } else {
-
-      await axios.delete(`/api/categories/${deleteTarget.catId}`);
-      toast.success("Category deleted");
-
-    }
-
-    loadCategories();
-
-  } catch {
-    toast.error("Delete failed");
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("No auth token found. Please log in.");
+    return;
   }
 
-  setDeleteOpen(false);
-  setDeleteTarget(null);
+  try {
+    const config = {
+      headers: { Authorization: `Bearer ${token}` },
+    };
+
+    if (deleteTarget.subId) {
+      await axios.delete(`/api/subcategories/${deleteTarget.subId}`, config);
+      toast.success("Subcategory deleted");
+    } else if (deleteTarget.catId) {
+      await axios.delete(`/api/categories/${deleteTarget.catId}`, config);
+      toast.success("Category deleted");
+    } else {
+      toast.error("Invalid delete target");
+      return;
+    }
+
+    // Reload categories to update UI
+    loadCategories();
+  } catch (err: any) {
+    console.error("Delete error:", err);
+    toast.error(err.response?.data?.message || "Delete failed");
+  } finally {
+    setDeleteOpen(false);
+    setDeleteTarget(null);
+  }
 };
 
   const modalTitle = {

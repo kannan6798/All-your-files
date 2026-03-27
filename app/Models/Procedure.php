@@ -16,6 +16,7 @@ class Procedure extends Model
         'status',
         'locked',
         'sign_off',
+        'host_application_id'
     ];
 
     protected $casts = [

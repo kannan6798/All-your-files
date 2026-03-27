@@ -40,6 +40,21 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        'admin' => [
+        'driver' => 'sanctum',
+        'provider' => 'admins',
+    ],
+
+      'host-admin' => [
+            'driver' => 'sanctum',
+            'provider' => 'hostApplication',
+        ],
+
+        'user' => [
+            'driver' => 'sanctum',
+            'provider' => 'user',
+        ],
     ],
 
     /*
@@ -65,10 +80,20 @@ return [
             'model' => App\Models\User::class,
         ],
 
-        // 'users' => [
-        //     'driver' => 'database',
-        //     'table' => 'users',
-        // ],
+        'admins' => [
+        'driver' => 'eloquent',
+        'model' => App\Models\Admin::class,
+    ],
+
+    'hostApplication' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\HostApplication::class, // create this model if not exists
+        ],
+
+        'user' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\User::class, // create this model if not exists
+        ],
     ],
 
     /*
@@ -97,6 +122,26 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        'admins' => [
+        'provider' => 'admins',
+         'table' => 'admin_password_resets', // custom table
+        'expire' => 60,
+        'throttle' => 60,
+    ],
+
+     'hostApplication' => [
+        'provider' => 'hostApplication',
+         'table' => 'host_admin_password_resets', // custom table
+        'expire' => 60,
+        'throttle' => 60,
+    ],
+
+    'user' => [
+        'provider' => 'user',
+         'table' => 'user_password_resets', // custom table
+        'expire' => 60,
+        'throttle' => 60,
+    ],
     ],
 
     /*

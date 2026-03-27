@@ -7,6 +7,12 @@ use Illuminate\Http\Request;
 
 class SubProcedureController extends Controller
 {
+
+     public function __construct()
+    {
+        $this->middleware('auth:sanctum');
+    }
+    
     public function index()
     {
         // Fetch all sub-procedures with the related procedure

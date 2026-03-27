@@ -9,7 +9,7 @@ class BusinessTypeMapping extends Model {
     use HasFactory;
     public $timestamps = true;
 
-    protected $fillable = ['name', 'description'];
+    protected $fillable = ['host_application_id', 'name', 'description'];
 
     public function categories() {
         return $this->belongsToMany(Category::class, 'business_type_mapping_category');

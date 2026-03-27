@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import axios from 'axios';
 import React from "react";
+import { useNavigate } from "react-router-dom";
 
 export interface BusinessTypeMapping {
   id: string;
@@ -56,6 +57,9 @@ const HostMappingPage = () => {
   const [mappings, setMappings] = useState<BusinessTypeMapping[]>(initialMappings);
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+   const navigate = useNavigate();
+  
+    const [user, setUser] = useState<any | null>(null);
 
   // Create / Edit modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -108,51 +112,116 @@ const HostMappingPage = () => {
   }
 };
 
+ useEffect(() => {
+      const checkSession = async () => {
+        try {
+          const response = await axios.get("/api/host-check-session", { withCredentials: true });
+          if (response.data.logged_in) {
+            setUser(response.data.user);
+            navigate("/host-admin");
+          }
+        } catch (error) {
+          console.error("Session check failed:", error);
+        }
+      };
+  
+      checkSession();
+    }, [navigate]);
+
+
  const handleSave = async () => {
-  if (!formName.trim()) { toast.error('Business Type name is required'); return; }
+  if (!formName.trim()) {
+    toast.error("Business Type name is required");
+    return;
+  }
+
   if (formCategories.length === 0 && formSubCategories.length === 0) {
-    toast.error('Map at least one category or subcategory');
+    toast.error("Map at least one category or subcategory");
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
     return;
   }
 
   try {
     const payload = {
       name: formName,
-      description: formDesc,
-      categories: formCategories,      // send main category IDs
-      subcategories: formSubCategories // send subcategory IDs
+      description: formDesc || "",
+      categories: formCategories,        // array of category IDs
+      subcategories: formSubCategories,  // array of subcategory IDs
+    };
+
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
     };
 
     if (editId) {
-      await axios.put(`/api/business-types/${editId}`, payload);
-      toast.success('Mapping updated');
+      await axios.put(`/api/business-types/${editId}`, payload, config);
+      toast.success("Mapping updated");
     } else {
-      await axios.post('/api/business-types', payload);
-      toast.success('Mapping created');
+      await axios.post("/api/business-types", payload, config);
+      toast.success("Mapping created");
     }
 
     setModalOpen(false);
-    fetchMappings();
+    fetchMappings(); // refresh list
   } catch (err: any) {
-    toast.error(err.response?.data?.message || 'Failed to save mapping');
+    console.error("Save mapping error:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || "Failed to save mapping");
+    }
   }
 };
 
   const confirmDelete = async () => {
   if (!deleteId) return;
 
+  const token = localStorage.getItem("token");
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
   try {
-    // Call backend to delete
-    await axios.delete(`/api/business-types/${deleteId}`);
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    };
 
-    // Update local state after successful deletion
-    setMappings(prev => prev.filter(m => m.id !== deleteId));
-    if (expandedId === deleteId) setExpandedId(null);
+    // ✅ API call
+    await axios.delete(`/api/business-types/${deleteId}`, config);
 
-    toast.success('Business Type removed');
+    // ✅ Update local state safely
+    setMappings((prev) =>
+      prev.filter((m) => m.id?.toString() !== deleteId.toString())
+    );
+
+    if (expandedId === deleteId) {
+      setExpandedId(null);
+    }
+
+    toast.success("Business Type removed");
   } catch (err: any) {
-    console.error('Error deleting mapping:', err);
-    toast.error(err.response?.data?.message || 'Failed to delete business type');
+    console.error("Error deleting mapping:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(
+        err.response?.data?.message || "Failed to delete business type"
+      );
+    }
   } finally {
     setDeleteOpen(false);
     setDeleteId(null);
@@ -161,38 +230,95 @@ const HostMappingPage = () => {
 
 
   const fetchCategories = async () => {
-    try {
-      const res = await axios.get('/api/categories');
-      
-      // Transform backend data to your front-end format
-      const formatted = res.data.map((cat: any) => ({
-        id: cat.id.toString(),
-        name: cat.name,
-        description: cat.description,
-        subCategories: cat.sub_categories?.map((sub: any) => ({
-          id: sub.id.toString(),
-          name: sub.name,
-          description: sub.description
-        })) || []
-      }));
-  
-      setAvailableCategories(formatted);
-    } catch (error) {
-      console.error('Failed to fetch categories', error);
-      toast.error('Failed to load categories');
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
+  try {
+    const res = await axios.get("/api/categories", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    console.log("API response:", res.data);
+
+    // ✅ Correct data extraction
+    const categoriesArray = Array.isArray(res.data?.data)
+      ? res.data.data
+      : [];
+
+    // ✅ Correct mapping
+    const formatted = categoriesArray.map((cat: any) => ({
+      id: cat.id?.toString() || "",
+      name: cat.name || "",
+      description: cat.description || "",
+
+      subCategories: Array.isArray(cat.subCategories)
+        ? cat.subCategories.map((sub: any) => ({
+            id: sub.id?.toString() || "",
+            name: sub.name || "",
+            description: sub.description || "",
+          }))
+        : [],
+    }));
+
+    setAvailableCategories(formatted);
+  } catch (error: any) {
+    console.error("Failed to fetch categories", error);
+
+    if (error.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(error.response?.data?.message || "Failed to load categories");
     }
-  };
+  }
+};
+
+useEffect(() => {
+  fetchCategories();
+}, []);
 
 
 const fetchMappings = async () => {
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    toast.error("Please login again");
+    return;
+  }
+
   try {
-    const res = await axios.get('/api/business-types');
-    console.log('API response:', res);      // Logs the full response object
-    console.log('Data received:', res.data); // Logs only the data
-    setMappings(res.data);
-  } catch (err) {
-    console.error('Error fetching mappings:', err); // Logs error details
-    toast.error('Failed to load mappings');
+    const res = await axios.get("/api/business-types", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    console.log("API response:", res);
+    console.log("Data received:", res.data);
+
+    // ✅ Handle Laravel format
+    const mappingsArray = Array.isArray(res.data?.data)
+      ? res.data.data
+      : Array.isArray(res.data)
+      ? res.data
+      : [];
+
+    setMappings(mappingsArray);
+  } catch (err: any) {
+    console.error("Error fetching mappings:", err);
+
+    if (err.response?.status === 401) {
+      toast.error("Session expired. Please login again.");
+    } else {
+      toast.error(err.response?.data?.message || "Failed to load mappings");
+    }
   }
 };
 

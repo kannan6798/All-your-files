@@ -15,6 +15,7 @@ class SubProcedure extends Model
         'done_by',
         'checked_by',
         'files',
+        'host_application_id'
     ];
 
     protected $casts = [

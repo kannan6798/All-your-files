@@ -11,5 +11,6 @@ class TeamMember extends Model
         'email',
         'role',
         'user_id',
+        'host_application_id'
     ];
 }

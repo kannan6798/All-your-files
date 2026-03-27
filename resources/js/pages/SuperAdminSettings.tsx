@@ -1,7 +1,35 @@
 import SuperAdminLayout from '@/components/SuperAdminLayout';
 import { Switch } from '@/components/ui/switch';
+import { useNavigate } from "react-router-dom";
+import { useState,useEffect } from 'react';
+import axios from "axios";
 
 const SuperAdminSettings = () => {
+
+   const [user, setUser] = useState< | null>(null);
+      const navigate = useNavigate();
+  
+
+       useEffect(() => {
+  const checkSession = async () => {
+    try {
+      const response = await axios.get("/api/check-session", {
+        withCredentials: true,
+      });
+
+      if (response.data.logged_in) {
+        // ✅ store user in state or context
+        setUser(response.data.user);
+        navigate("/super-admin"); // or host dashboard based on role
+      }
+    } catch (error) {
+      console.error("Session check failed:", error);
+    }
+  };
+
+  checkSession();
+}, [navigate]);
+
   return (
     <SuperAdminLayout>
       <div className="mb-8">

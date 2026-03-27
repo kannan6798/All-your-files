@@ -1,9 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Building2, Settings, LogOut, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Building2, Settings, LogOut, Sparkles, User } from 'lucide-react';
 
 const navItems = [
+  
   { label: 'Dashboard', icon: LayoutDashboard, path: '/super-admin' },
   { label: 'Host Applications', icon: Building2, path: '/super-admin/hosts' },
+  { label: 'Profile', icon: User, path: '/super-admin-profile' },
   { label: 'Settings', icon: Settings, path: '/super-admin/settings' },
 ];
 

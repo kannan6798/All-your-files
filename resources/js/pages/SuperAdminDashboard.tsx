@@ -2,14 +2,37 @@ import { Users, CreditCard, Building2, HardDrive, Plus, ArrowUpRight, Settings, 
 import { Link } from 'react-router-dom';
 import SuperAdminLayout from '@/components/SuperAdminLayout';
 import { useAppStore } from '@/store/appStore';
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+
+// Type for host application
+export interface HostApplication {
+  id: string;
+  name: string;
+  appId: string;
+  adminEmail: string;
+  plan: 'Standard' | 'Premium' | 'Enterprise';
+  status: 'Pending' | 'Active' | 'Expired';
+  totalUsers: number;
+  storageUsed: number;
+  storageLimit: number;
+  lastActive: string;
+  createdAt: string;
+}
 
 const SuperAdminDashboard = () => {
-  const { hostApplications } = useAppStore();
+  const navigate = useNavigate();
 
-  const totalAdmins = hostApplications.length;
-  const activeSubscriptions = hostApplications.filter((h) => h.status === 'Active').length;
-  const totalApps = hostApplications.length;
-  const totalStorage = hostApplications.reduce((sum, h) => sum + h.storageUsed, 0);
+  // Local state for hosts
+  const [hosts, setHosts] = useState<HostApplication[]>([]);
+  const [user, setUser] = useState<any | null>(null);
+
+  // Metrics calculation
+  const totalAdmins = hosts.length;
+  const activeSubscriptions = hosts.filter((h) => h.status === 'Active').length;
+  const totalApps = hosts.length;
+  const totalStorage = hosts.reduce((sum, h) => sum + h.storageUsed, 0);
 
   const metrics = [
     { label: 'Total Admins', value: totalAdmins, sub: 'Host administrators', icon: Users, color: 'text-primary' },
@@ -31,6 +54,67 @@ const SuperAdminDashboard = () => {
     { label: 'Platform Settings', desc: 'Configure platform preferences', icon: Settings, path: '/super-admin/settings' },
     { label: 'Admin Roles', desc: 'Manage access and permissions', icon: Shield, path: '/super-admin/settings' },
   ];
+
+  // Fetch host applications
+  useEffect(() => {
+    const fetchHosts = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) throw new Error('No auth token found');
+
+        const response = await axios.get('/api/hosts', {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+        });
+
+        const hostsArray = Array.isArray(response.data.data) ? response.data.data : [];
+
+        const formattedHosts: HostApplication[] = hostsArray.map((host: any) => ({
+          id: String(host.id),
+          name: host.name,
+          appId: host.application_id,
+          adminEmail: host.admin_email,
+          plan: host.plan,
+          status: host.status || 'Pending',
+          totalUsers: host.total_users || 0,
+          storageUsed: host.storage_used || 0,
+          storageLimit:
+            host.plan === 'Enterprise'
+              ? 10
+              : host.plan === 'Premium'
+              ? 5
+              : 2,
+          lastActive: host.last_active || 'Just now',
+          createdAt: host.created_at?.split('T')[0] || '',
+        }));
+
+        setHosts(formattedHosts);
+      } catch (err: any) {
+        console.error('Failed to fetch hosts:', err.response?.data || err.message);
+      }
+    };
+
+    fetchHosts();
+  }, []);
+
+  // Check session
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const response = await axios.get("/api/check-session", { withCredentials: true });
+        if (response.data.logged_in) {
+          setUser(response.data.user);
+          navigate("/super-admin");
+        }
+      } catch (error) {
+        console.error("Session check failed:", error);
+      }
+    };
+
+    checkSession();
+  }, [navigate]);
 
   return (
     <SuperAdminLayout>
@@ -81,7 +165,7 @@ const SuperAdminDashboard = () => {
             </Link>
           </div>
 
-          {hostApplications.length === 0 ? (
+          {(hosts.length === 0) ? (
             <div className="flex flex-col items-center justify-center py-16">
               <div className="w-14 h-14 bg-muted rounded-2xl flex items-center justify-center mb-4 text-muted-foreground">
                 <Building2 className="w-6 h-6" />
@@ -97,7 +181,7 @@ const SuperAdminDashboard = () => {
             </div>
           ) : (
             <div>
-              {hostApplications.slice(0, 4).map((host) => (
+              {hosts.slice(0, 4).map((host) => (
                 <div key={host.id} className="flex items-center justify-between px-5 py-3.5 border-b border-border/50 last:border-b-0 hover:bg-muted/30 transition-colors">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 bg-gradient-to-br from-muted to-muted/50 rounded-lg flex items-center justify-center text-muted-foreground">

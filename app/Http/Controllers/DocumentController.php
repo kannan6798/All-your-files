@@ -9,6 +9,12 @@ use App\Models\User;
 
 class DocumentController extends Controller
 {
+
+    // Apply Sanctum authentication
+    public function __construct()
+    {
+        $this->middleware('auth:sanctum');
+    }
     public function upload(Request $request)
     {
         // Validate files and additional fields
